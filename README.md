@@ -8,9 +8,10 @@ Appli Android perso. Elle indique **quand partir et quel tram ou bus prendre** p
 ## Données
 | Source | URL |
 |---|---|
-| Réseau théorique (GTFS) | `https://gtfsproxy.e-tam.fr/COMMON/GTFS.zip` (mis à jour chaque semaine sur Wi-Fi) |
+| Réseau théorique (GTFS) — horaires et noms d'arrêts | `https://gtfsproxy.e-tam.fr/COMMON/GTFS.zip` (mis à jour chaque semaine sur Wi-Fi) |
 | Temps réel (GTFS-RT, Protobuf) | `https://gtfsproxy.e-tam.fr/COMMON/TripUpdate.pb` (toutes les 30 s pendant un trajet) |
 | Adresses | `https://api-adresse.data.gouv.fr/search/` (seul le texte saisi est envoyé) |
+| Lieux (hôtels, monuments…) | `https://nominatim.openstreetmap.org/search` (OpenStreetMap, repli si BAN et GTFS ne renvoient rien) |
 
 Données TaM / Montpellier Méditerranée Métropole, licence ODbL.
 
@@ -41,6 +42,7 @@ curl -o data/GTFS.zip https://gtfsproxy.e-tam.fr/COMMON/GTFS.zip
 ```
 - `RoutingTest` vérifie le calcul sur un mini-réseau : correspondance, « arriver avant », retard temps réel et course supprimée.
 - `RealNetworkTest` porte sur le vrai réseau TaM (Mosson → Comédie) et le flux temps réel en direct.
+- `StopSearchTest` vérifie la recherche par nom d'arrêt (« Mosson », préfixes « Gare », accents, doublons) et le tri par proximité.
 
 ## Compiler et installer
 ```bash
@@ -50,7 +52,7 @@ Sur le téléphone, active le débogage USB (Options pour les développeurs) et 
 ```bash
 adb install -r app/build/outputs/apk/debug/TaM-Home-debug.apk
 ```
-Au premier lancement : autorise la localisation et les notifications, puis va dans Réglages → tape ton adresse → choisis le bon résultat.
+Au premier lancement : autorise la localisation et les notifications, puis va dans Réglages → tape ton adresse ou ton lieu → choisis le bon résultat.
 
 ## Structure
 - `data/gtfs/` : import du GTFS, index binaire compact, mise à jour hebdomadaire.
