@@ -1,0 +1,241 @@
+package fr.tony.tammaison.ui
+
+import android.app.Application
+import android.content.Intent
+import android.location.Location
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import fr.tony.tammaison.AppGraph
+import fr.tony.tammaison.geo.Walking
+import fr.tony.tammaison.graph
+import fr.tony.tammaison.routing.JourneyText
+import fr.tony.tammaison.session.DepartureAlarm
+import fr.tony.tammaison.session.SessionRequest
+import fr.tony.tammaison.session.SessionState
+import fr.tony.tammaison.session.TripSessionService
+import fr.tony.tammaison.settings.AlertPrefs
+import fr.tony.tammaison.settings.AppSettings
+import fr.tony.tammaison.session.Notifier
+import fr.tony.tammaison.settings.Favorite
+import fr.tony.tammaison.settings.Place
+import fr.tony.tammaison.settings.ScheduledTrip
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.Instant
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val g = app.graph
+    val settings: StateFlow<AppSettings?> = g.settings.flow.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val gtfsStatus = g.gtfs.status
+    val session = SessionState.ui
+
+    private val _here = MutableStateFlow<Location?>(null)
+    val here: StateFlow<Location?> = _here
+
+    val searchResults = MutableStateFlow<List<Place>>(emptyList())
+    val searching = MutableStateFlow(false)
+    val message = MutableStateFlow<String?>(null)
+    val preview = MutableStateFlow<String?>(null)
+
+    init {
+        viewModelScope.launch { runCatching { g.gtfs.get() } }
+    }
+
+    fun distanceFromHomeM(): Double? {
+        val home = settings.value?.home ?: return null
+        val loc = _here.value ?: return null
+        return Walking.distanceM(loc.latitude, loc.longitude, home.lat, home.lon)
+    }
+
+    fun refreshLocation() = viewModelScope.launch { _here.value = g.location.current() ?: _here.value }
+
+    private var searchJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Recherche d'adresse. Une nouvelle recherche annule la précédente (pas de résultats périmés).
+     * [auto] = lancée pendant la frappe : pas de message « aucune adresse » ni d'erreur en popup.
+     */
+    fun search(query: String, auto: Boolean = false) {
+        if (query.isBlank()) return
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            searching.value = true
+            try {
+                searchResults.value = g.geocoder.search(query)
+                if (searchResults.value.isEmpty() && !auto) message.value = "Aucune adresse trouvée"
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!auto) message.value = e.message
+            } finally {
+                searching.value = false
+            }
+        }
+    }
+
+    fun clearSearch() { searchResults.value = emptyList(); preview.value = null }
+
+    /** Sauvegarde automatique des réglages (sans message ni effacement de la recherche en cours). */
+    fun saveSettings(home: Place?, marginMin: Int, walkKmh: Double, favorites: List<Favorite>) = viewModelScope.launch {
+        home?.let { g.settings.setHome(it) }
+        g.settings.setFavorites(favorites)
+        g.settings.setMargin(marginMin)
+        g.settings.setWalkSpeed(walkKmh)
+    }
+
+    fun saveAlerts(a: AlertPrefs) = viewModelScope.launch { g.settings.setAlerts(a); Notifier.prefs = a }
+
+    /** Alerte d'essai avec les réglages choisis (écran rallumé seulement s'il est éteint). */
+    fun testAlert(a: AlertPrefs, now: Boolean) = viewModelScope.launch {
+        g.settings.setAlerts(a); Notifier.prefs = a
+        delay(5_000)
+        Notifier.alert(
+            getApplication(), if (now) "Pars maintenant" else "Pars dans 3 min",
+            "Exemple d'alerte : Tram 2 vers Jacou à Comédie.", now,
+        )
+    }
+
+    fun startHome(departAtEpoch: Long? = null, arriveByEpoch: Long? = null) {
+        val home = settings.value?.home ?: run { message.value = "Renseigne d'abord ton adresse"; return }
+        startTrip(home, isHome = true, departAtEpoch, arriveByEpoch)
+    }
+
+    /** Aperçu : quand partir pour [dest] (à [departAtEpoch] ou avant [arriveByEpoch] si donné). */
+    fun previewTrip(dest: Place, departAtEpoch: Long?, arriveByEpoch: Long?) = viewModelScope.launch {
+        preview.value = "Calcul…"
+        preview.value = try {
+            val origin = originPlace() ?: return@launch run { preview.value = "Position inconnue" }
+            val start = maxOf(nowEpoch(), departAtEpoch ?: 0L)
+            val planner = g.planner(arriveByEpoch ?: start)
+            val tt = planner.tt
+            val j = if (arriveByEpoch != null) {
+                planner.arriveBy(origin.lat, origin.lon, dest.lat, dest.lon, (arriveByEpoch - tt.midnightEpoch).toInt())
+            } else {
+                planner.departAt(origin.lat, origin.lon, dest.lat, dest.lon, (start - tt.midnightEpoch).toInt()).firstOrNull()
+            }
+            if (j == null) "Aucun trajet trouvé"
+            else "Départ conseillé ${JourneyText.hhmm(j.leaveSec)} → arrivée ${JourneyText.hhmm(j.arriveSec)}\n" +
+                JourneyText.steps(tt, j, dest.label).joinToString("\n")
+        } catch (e: Exception) {
+            e.message ?: "Erreur"
+        }
+    }
+
+    fun startGoto(dest: Place, departAtEpoch: Long? = null, arriveByEpoch: Long? = null) =
+        startTrip(dest, isHome = false, departAtEpoch, arriveByEpoch)
+
+    /**
+     * Sans heure : suivi immédiat. Avec une heure (partir à / arriver avant) : les propositions s'affichent
+     * tout de suite si le départ est dans moins de 3 h ; au-delà, alarme 30 min avant (depuis ta position actuelle).
+     */
+    private fun startTrip(dest: Place, isHome: Boolean, departAtEpoch: Long?, arriveByEpoch: Long?) = viewModelScope.launch {
+        val base = SessionRequest(
+            dest.label, dest.lat, dest.lon, arriveByEpoch = arriveByEpoch, isHome = isHome, departAtEpoch = departAtEpoch,
+        )
+        if (arriveByEpoch == null && departAtEpoch == null) { startSession(base); return@launch }
+        try {
+            val origin = originPlace() ?: run { startSession(base); return@launch }
+            val planner = g.planner(arriveByEpoch ?: departAtEpoch!!)
+            val mid = planner.tt.midnightEpoch
+            val j = if (arriveByEpoch != null) {
+                planner.arriveBy(origin.lat, origin.lon, dest.lat, dest.lon, (arriveByEpoch - mid).toInt())
+            } else {
+                planner.departAt(origin.lat, origin.lon, dest.lat, dest.lon, (maxOf(departAtEpoch!!, nowEpoch()) - mid).toInt())
+                    .firstOrNull { !it.isWalkOnly } ?: planner.departAt(origin.lat, origin.lon, dest.lat, dest.lon, (departAtEpoch - mid).toInt()).firstOrNull()
+            }
+            val leave = j?.leaveEpoch ?: departAtEpoch
+            if (leave == null || leave - nowEpoch() < SCHEDULE_AFTER_SEC) {
+                startSession(base)
+            } else {
+                val alarmAt = leave - 30 * 60
+                val req = base.copy(originLat = origin.lat, originLon = origin.lon)
+                DepartureAlarm.schedule(getApplication(), req, alarmAt)
+                g.settings.setScheduled(
+                    ScheduledTrip(
+                        dest, arriveByEpoch ?: j?.arriveEpoch ?: leave, alarmAt, leave,
+                        origin.lat, origin.lon, departAtEpoch.takeIf { arriveByEpoch == null },
+                    ),
+                )
+                message.value = "C'est noté : départ prévu vers ${JourneyText.hhmm((leave - mid).toInt())}. " +
+                    "Je te préviens à partir de ${JourneyText.hhmm((alarmAt - mid).toInt())} pour choisir ton départ."
+            }
+        } catch (e: Exception) {
+            message.value = e.message
+        }
+    }
+
+    /** Détail du départ programmé (trajet prévu, horaires théoriques) ; null = fermé. */
+    val scheduledDetail = MutableStateFlow<String?>(null)
+
+    fun showScheduled(sch: ScheduledTrip) = viewModelScope.launch {
+        scheduledDetail.value = "Calcul…"
+        scheduledDetail.value = try {
+            val oLat = sch.originLat; val oLon = sch.originLon
+            val origin = if (oLat != null && oLon != null) Place("", oLat, oLon) else originPlace()
+            if (origin == null) return@launch run { scheduledDetail.value = "Position de départ inconnue" }
+            val dest = sch.destination
+            val planner = g.planner(sch.departAtEpoch ?: sch.arriveByEpoch)
+            val tt = planner.tt
+            val mid = tt.midnightEpoch
+            val j = if (sch.departAtEpoch == null) {
+                planner.arriveBy(origin.lat, origin.lon, dest.lat, dest.lon, (sch.arriveByEpoch - mid).toInt())
+            } else {
+                val all = planner.departAt(origin.lat, origin.lon, dest.lat, dest.lon, (sch.departAtEpoch - mid).toInt())
+                all.firstOrNull { !it.isWalkOnly } ?: all.firstOrNull()
+            }
+            if (j == null) "Aucun trajet trouvé pour cet horaire."
+            else "Départ ${JourneyText.hhmm(j.leaveSec)} → arrivée ${JourneyText.hhmm(j.arriveSec)}\n\n" +
+                JourneyText.steps(tt, j, dest.label).joinToString("\n\n") +
+                "\n\nHoraires théoriques : 30 min avant, je te propose les départs avec le temps réel."
+        } catch (e: Exception) {
+            e.message ?: "Erreur"
+        }
+    }
+
+    fun cancelScheduled() = viewModelScope.launch {
+        DepartureAlarm.cancel(getApplication())
+        g.settings.setScheduled(null)
+    }
+
+    /** Choisit un départ dans la liste (null = rouvrir la liste). */
+    fun selectDeparture(trip: Int?) {
+        SessionState.select(trip)
+        // Session lancée par l'alarme (position fixe) : on passe au GPS pour suivre la marche et la montée.
+        if (trip != null && SessionState.ui.value?.request?.originLat != null) {
+            val ctx = getApplication<Application>()
+            runCatching {
+                ctx.startService(Intent(ctx, TripSessionService::class.java).setAction(TripSessionService.ACTION_USE_GPS))
+            }
+        }
+    }
+
+    fun stopSession() {
+        val ctx = getApplication<Application>()
+        ctx.startService(Intent(ctx, TripSessionService::class.java).setAction(TripSessionService.ACTION_STOP))
+    }
+
+    private fun startSession(req: SessionRequest) {
+        val ctx = getApplication<Application>()
+        ContextCompat.startForegroundService(ctx, req.writeTo(Intent(ctx, TripSessionService::class.java)))
+    }
+
+    private suspend fun originPlace(): Place? {
+        val loc = g.location.current() ?: _here.value
+        if (loc != null) { _here.value = loc; return Place("Ma position", loc.latitude, loc.longitude) }
+        return settings.value?.home
+    }
+
+    private fun nowEpoch() = System.currentTimeMillis() / 1000
+
+    companion object {
+        const val NEAR_HOME_M = 400.0
+        private const val SCHEDULE_AFTER_SEC = 3 * 3600L
+        fun epochToLocal(epoch: Long) = Instant.ofEpochSecond(epoch).atZone(AppGraph.ZONE)
+    }
+}
