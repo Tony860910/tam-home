@@ -2,6 +2,7 @@ package fr.tony.tammaison
 
 import android.app.Application
 import android.content.Context
+import fr.tony.tammaison.data.NetworkMonitor
 import fr.tony.tammaison.data.gtfs.GtfsRepository
 import fr.tony.tammaison.data.gtfs.GtfsUpdateWorker
 import fr.tony.tammaison.data.realtime.RealtimeRepository
@@ -42,9 +43,10 @@ class AppGraph(context: Context) {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
+    val network = NetworkMonitor(context)
     val settings = SettingsRepository(context)
     val gtfs = GtfsRepository(context, http)
-    val realtime = RealtimeRepository(http)
+    val realtime = RealtimeRepository(http, context)
     val geocoder = Geocoder(http) { gtfs.cachedData }
     val location = LocationClient(context)
 

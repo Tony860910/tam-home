@@ -100,4 +100,7 @@ object TamColors {
     val SliderBlue = Color(0xFFA9BCFF)
     val OnCardMuted = Color.White.copy(alpha = 0.72f)
     val OnCardLine = Color.White.copy(alpha = 0.35f)
+
+    /** Jaune « avertissement » (même jaune que la pastille de ligne B2) : données temps réel dégradées. */
+    val Warning = Color(0xFFFBBA00)
 }

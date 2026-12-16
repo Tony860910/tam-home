@@ -9,6 +9,7 @@ import fr.tony.tammaison.routing.Planner
 import fr.tony.tammaison.routing.RideLeg
 import fr.tony.tammaison.routing.Timetable
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
@@ -110,7 +111,7 @@ class RoutingTest {
     }
 
     @Test fun realtimeDelayShiftsTrip() {
-        val rt = RealtimeSnapshot(0, 0, mapOf("U_1000-14" to TripRt(false, listOf(StopRt(-1, "A", 240, null, false)))))
+        val rt = RealtimeSnapshot(0, 0, mapOf("U_1000-14" to TripRt(false, listOf(StopRt(-1, "A", 240, null, false)))), 3600)
         val tt = Timetable.build(data, DATE, ZONE, rt)
         val j = Planner(tt, marginSec = 60).departAt(a.first, a.second, e.first, e.second, t(7, 58)).first()
         val first = j.firstRide as RideLeg
@@ -119,6 +120,24 @@ class RoutingTest {
         assertEquals(t(8, 0), first.scheduledStartSec)
         // Arrivée à C à 08:10 → correspondance ratée (1 min de changement) → bus de 08:25.
         assertEquals(t(8, 33), j.arriveSec)
+    }
+
+    @Test fun hybridSnapshotOnlyAdjustsCoveredTrips() {
+        // Snapshot ne couvrant que le tram T1 : le bus B2 reste à l'horaire théorique (fallback hybride).
+        val rt = RealtimeSnapshot(0, 0, mapOf("U_1000-14" to TripRt(false, listOf(StopRt(-1, "A", 240, null, false)))), 3600)
+        val tt = Timetable.build(data, DATE, ZONE, rt)
+        val j = Planner(tt, marginSec = 60).departAt(a.first, a.second, e.first, e.second, t(7, 58)).first()
+        assertEquals(2, j.rides.size)
+        val t1 = j.rides[0]
+        val b2 = j.rides[1]
+        assertTrue(t1.realtime)
+        assertEquals(t(8, 4), t1.startSec)
+        assertFalse(b2.realtime)
+        assertEquals(t(8, 25), b2.startSec)
+        assertEquals(t(8, 25), b2.scheduledStartSec)
+        // Critère par ligne de « Durée · théorique » : au moins une course sans temps réel.
+        val v = fr.tony.tammaison.routing.JourneyViews.build(tt, j, t(7, 58), true, "Maison", null)
+        assertEquals(listOf(true, false), v.badges.map { it.realtime })
     }
 
     @Test fun transitAlwaysFirstWalkAsOption() {
@@ -186,7 +205,7 @@ class RoutingTest {
     }
 
     @Test fun canceledTripIsSkipped() {
-        val rt = RealtimeSnapshot(0, 0, mapOf("U_1000-14" to TripRt(true, emptyList())))
+        val rt = RealtimeSnapshot(0, 0, mapOf("U_1000-14" to TripRt(true, emptyList())), 3600)
         val tt = Timetable.build(data, DATE, ZONE, rt)
         val j = Planner(tt, marginSec = 60).departAt(a.first, a.second, e.first, e.second, t(7, 58)).first()
         assertEquals(t(8, 10), j.firstRide!!.startSec)

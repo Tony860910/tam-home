@@ -66,6 +66,12 @@ data class SessionUi(
     /** Message quand il n'y a pas (encore) de trajet : « Calcul… », « En attente du GPS… », erreur. */
     val status: String? = null,
     val statusDetail: String? = null,
+    /** Plan sans aucune donnée temps réel (horaire théorique seul) : à afficher « théorique ». */
+    val theoretical: Boolean = false,
+    /** Dernier relevé temps réel récupéré (secondes epoch) ; null = jamais. */
+    val lastRealtimeAt: Long? = null,
+    /** Téléphone hors ligne (connectivité système). */
+    val offline: Boolean = false,
 )
 
 object SessionState {
