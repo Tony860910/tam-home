@@ -15,7 +15,8 @@ import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Place(val label: String, val lat: Double, val lon: Double)
+/** [isStop] marque les résultats issus de la recherche par nom d'arrêt : transitoire, non persisté. */
+data class Place(val label: String, val lat: Double, val lon: Double, val isStop: Boolean = false)
 
 /** Lieu favori nommé, ex. « Travail » → 5 rue Sainte-Catherine. */
 data class Favorite(val name: String, val place: Place) {

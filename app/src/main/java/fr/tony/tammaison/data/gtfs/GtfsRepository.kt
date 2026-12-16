@@ -34,6 +34,9 @@ class GtfsRepository(private val context: Context, private val http: OkHttpClien
 
     private val mutex = Mutex()
     @Volatile private var cached: GtfsData? = null
+
+    /** Données déjà en mémoire, sans téléchargement (recherche de lieux : jamais de latence réseau). */
+    val cachedData: GtfsData? get() = cached
     private val binFile get() = File(context.filesDir, "gtfs.bin")
 
     suspend fun get(): GtfsData {

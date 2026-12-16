@@ -160,7 +160,7 @@ fun HomeScreen(vm: MainViewModel, onGoto: () -> Unit, onSettings: () -> Unit) {
         if (st.home == null) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Commence par enregistrer ton adresse.", fontWeight = FontWeight.Bold)
+                    Text("Commence par enregistrer ton adresse ou ton lieu.", fontWeight = FontWeight.Bold)
                     Button(onClick = onSettings) { Text("Renseigner la maison") }
                 }
             }
@@ -564,7 +564,7 @@ private fun hexColor(hex: String): Color =
 private fun formatDistance(m: Double) = if (m < 1000) "${m.roundToInt()} m" else "%.1f km".format(m / 1000)
 
 // ------------------------------------------------------------------------------------------------
-// Recherche d'adresse (réutilisée par « Aller à » et les réglages)
+// Recherche d'adresse ou de lieu (réutilisée par « Aller à » et les réglages)
 // ------------------------------------------------------------------------------------------------
 
 @Composable
@@ -592,10 +592,13 @@ private fun PlacePicker(vm: MainViewModel, label: String, onPick: (Place) -> Uni
         },
     )
     results.forEach { place ->
-        Text(
-            place.label,
-            modifier = Modifier.fillMaxWidth().clickable { onPick(place) }.padding(vertical = 10.dp),
-        )
+        Row(
+            Modifier.fillMaxWidth().clickable { onPick(place) }.padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(place.label, modifier = Modifier.weight(1f))
+            if (place.isStop) Text("arrêt", style = MaterialTheme.typography.bodySmall, color = TamColors.OnCardMuted)
+        }
         HorizontalDivider()
     }
 }
@@ -762,8 +765,8 @@ fun SettingsScreen(vm: MainViewModel, onDone: () -> Unit) {
                 Text(home?.label ?: "Pas encore renseignée", fontWeight = FontWeight.Medium)
             }
         }
-        // Une seule recherche d'adresse à la fois (maison ou favori) : elles partagent les résultats.
-        if (!adding) PlacePicker(vm, "Changer d'adresse (ex. 12 rue de la Loge)") { home = it; vm.clearSearch() }
+        // Une seule recherche à la fois (maison ou favori) : elles partagent les résultats.
+        if (!adding) PlacePicker(vm, "Adresse ou lieu (ex. 12 rue de la Loge ou Mosson)") { home = it; vm.clearSearch() }
 
         HorizontalDivider()
         Text("Favoris", style = MaterialTheme.typography.titleMedium)
@@ -797,7 +800,7 @@ fun SettingsScreen(vm: MainViewModel, onDone: () -> Unit) {
                             TextButton(onClick = { favPlace = null }) { Text("Changer") }
                         }
                     } else {
-                        PlacePicker(vm, "Adresse (ex. 5 rue Sainte-Catherine)") { favPlace = it; vm.clearSearch() }
+                        PlacePicker(vm, "Adresse ou lieu (ex. 5 rue Sainte-Catherine)") { favPlace = it; vm.clearSearch() }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = { adding = false; favName = ""; favPlace = null; vm.clearSearch() }) { Text("Annuler") }
@@ -856,7 +859,7 @@ fun SettingsScreen(vm: MainViewModel, onDone: () -> Unit) {
 
         HorizontalDivider()
         Text(
-            "Données : réseau et temps réel TaM (open data, licence ODbL). " +
+            "Données : réseau, temps réel et noms d'arrêts TaM (open data, licence ODbL). " +
                 "Adresses : API Adresse (data.gouv.fr), seul le texte recherché lui est envoyé.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

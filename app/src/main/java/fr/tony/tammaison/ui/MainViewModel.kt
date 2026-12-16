@@ -80,8 +80,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var searchJob: kotlinx.coroutines.Job? = null
 
     /**
-     * Recherche d'adresse. Une nouvelle recherche annule la précédente (pas de résultats périmés).
-     * [auto] = lancée pendant la frappe : pas de message « aucune adresse » ni d'erreur en popup.
+     * Recherche d'adresse ou de lieu (noms d'arrêts). Une nouvelle recherche annule la précédente
+     * (pas de résultats périmés).
+     * [auto] = lancée pendant la frappe : pas de message « aucun lieu » ni d'erreur en popup.
      */
     fun search(query: String, auto: Boolean = false) {
         if (query.isBlank()) return
@@ -89,8 +90,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         searchJob = viewModelScope.launch {
             searching.value = true
             try {
-                searchResults.value = g.geocoder.search(query)
-                if (searchResults.value.isEmpty() && !auto) message.value = "Aucune adresse trouvée"
+                // Proximité des arrêts suggérés : depuis la maison, sinon la dernière position connue.
+                val ref = settings.value?.home?.let { it.lat to it.lon }
+                    ?: _here.value?.let { it.latitude to it.longitude }
+                searchResults.value = g.geocoder.search(query, ref?.first, ref?.second)
+                if (searchResults.value.isEmpty() && !auto) message.value = "Aucun lieu ni adresse trouvé"
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -124,7 +128,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun startHome(departAtEpoch: Long? = null, arriveByEpoch: Long? = null) {
-        val home = settings.value?.home ?: run { message.value = "Renseigne d'abord ton adresse"; return }
+        val home = settings.value?.home ?: run { message.value = "Renseigne d'abord ton adresse ou ton lieu"; return }
         startTrip(home, isHome = true, departAtEpoch, arriveByEpoch)
     }
 

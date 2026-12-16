@@ -47,7 +47,7 @@ class AppGraph(context: Context) {
     val settings = SettingsRepository(context)
     val gtfs = GtfsRepository(context, http)
     val realtime = RealtimeRepository(http, context)
-    val geocoder = Geocoder(http)
+    val geocoder = Geocoder(http) { gtfs.cachedData }
     val location = LocationClient(context)
 
     private val ttMutex = Mutex()

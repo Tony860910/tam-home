@@ -8,3 +8,7 @@ local.properties
 /data/
 *.apk
 .DS_Store
+.tmp/
+.playwright-mcp/
+.logs/
+.memory-bank/
