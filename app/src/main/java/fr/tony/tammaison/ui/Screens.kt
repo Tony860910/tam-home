@@ -86,12 +86,15 @@ import fr.tony.tammaison.AppGraph
 import fr.tony.tammaison.data.gtfs.GtfsRepository
 import fr.tony.tammaison.settings.Favorite
 import fr.tony.tammaison.settings.Place
+import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
 private val HHMM = DateTimeFormatter.ofPattern("HH:mm")
+private val DMY = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 
 @Composable
 private fun Page(title: String, onBack: (() -> Unit)?, actions: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
@@ -149,7 +152,8 @@ fun HomeScreen(vm: MainViewModel, onGoto: () -> Unit, onSettings: () -> Unit) {
                     Text(if (s == GtfsRepository.Status.Importing) "Préparation des horaires…" else "Téléchargement du réseau TaM…")
                 }
             is GtfsRepository.Status.Error -> Text("Réseau indisponible : ${s.message}", color = MaterialTheme.colorScheme.error)
-            is GtfsRepository.Status.Ready -> {}
+            // Ligne permanente (toujours au même emplacement) : fraîcheur + mode réseau ; la bannière de session ne la répète pas.
+            is GtfsRepository.Status.Ready -> FreshnessStatus(vm)
         }
 
         val st = settings ?: return@Page
@@ -254,6 +258,33 @@ fun HomeScreen(vm: MainViewModel, onGoto: () -> Unit, onSettings: () -> Unit) {
     }
 }
 
+/**
+ * Ligne d'état permanente de l'accueil (même emplacement, tous les états) : « Dernière
+ * actualisation : <…> » en blanc quand le téléphone est connecté, en jaune warning précédé
+ * de « Hors ligne » sinon. Aucun « jamais » : tant que rien n'a été récupéré, la ligne est
+ * aimable (« en cours… » connecté, « on suit les horaires théoriques » coupé).
+ */
+@Composable
+private fun FreshnessStatus(vm: MainViewModel) {
+    val online by vm.online.collectAsState()
+    val lastFetch by vm.realtimeLastFetch.collectAsState()
+    // Copie locale : les propriétés déléguées ne smart-castent pas.
+    val isOnline = online
+    val rel = lastFetch?.let { relativeTimeLabel(it) }
+    val text = when {
+        rel != null && !isOnline -> "Hors ligne · Dernière actualisation : $rel"
+        rel != null -> "Dernière actualisation : $rel"
+        !isOnline -> "Hors ligne · on suit les horaires théoriques"
+        else -> "Dernière actualisation : en cours…"
+    }
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = FontWeight.Medium,
+        color = if (isOnline) MaterialTheme.colorScheme.onSurface else TamColors.Warning,
+    )
+}
+
 @Composable
 private fun SessionCard(s: fr.tony.tammaison.session.SessionUi, onStop: () -> Unit, onSelect: (Int?) -> Unit) {
     Card(
@@ -267,6 +298,17 @@ private fun SessionCard(s: fr.tony.tammaison.session.SessionUi, onStop: () -> Un
             // « Retour » : on revoit la liste sans annuler le choix (le suivi continue).
             var showList by remember(sel) { mutableStateOf(false) }
             if (showList && sel != null) BackHandler { showList = false }
+            // Mode du plan : la fraîcheur et « hors ligne » vivent dans la ligne d'accueil
+            // (toujours affichée, au même emplacement) — pas de doublon ici.
+            val hasVehicle = ob != null || s.options.any { it.badges.isNotEmpty() }
+            if (s.theoretical && hasVehicle) {
+                Text(
+                    "Horaires théoriques",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = TamColors.Warning,
+                )
+            }
             when {
                 ob != null -> OnBoardContent(ob)
                 s.options.isEmpty() -> {
@@ -353,8 +395,16 @@ private fun DepartureRow(v: fr.tony.tammaison.routing.JourneyView, chosen: Boole
             Spacer(Modifier.weight(1f))
             tripDuration(v.leaveAt, v.arriveAt)?.let {
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(if (v.late) "Durée · en retard" else "Durée", style = MaterialTheme.typography.labelSmall,
-                        color = if (v.late) MaterialTheme.colorScheme.error else TamColors.OnCardMuted)
+                    val theoretical = v.badges.any { badge -> !badge.realtime }
+                    Text(
+                        when {
+                            v.late -> "Durée · en retard"
+                            theoretical -> "Durée · théorique"
+                            else -> "Durée"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (v.late) MaterialTheme.colorScheme.error else TamColors.OnCardMuted,
+                    )
                     Text(it, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
                 }
             } ?: run {
@@ -372,6 +422,18 @@ private fun tripDuration(from: String, to: String): String? {
     val b = min(to) ?: return null
     val d = (b - a + 1440) % 1440
     return if (d < 60) "$d min" else "${d / 60} h %02d".format(d % 60)
+}
+
+/** « 14:00 » (aujourd'hui), « hier à 21:05 » ou « le 12/12 à 21:05 » — epoch en secondes. */
+private fun relativeTimeLabel(epochSec: Long): String {
+    val zdt = Instant.ofEpochSecond(epochSec).atZone(AppGraph.ZONE)
+    val today = LocalDate.now(AppGraph.ZONE)
+    val d = zdt.toLocalDate()
+    return when (d) {
+        today -> zdt.format(HHMM)
+        today.minusDays(1) -> "hier à ${zdt.format(HHMM)}"
+        else -> "le ${d.format(DMY)} à ${zdt.format(HHMM)}"
+    }
 }
 
 @Composable

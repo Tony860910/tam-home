@@ -18,6 +18,11 @@ class RealtimeSnapshot(
     val headerTimestamp: Long,
     /** Clé : trip_id tel que publié dans le flux (« U_1583552911-14 », « S_2026… »). */
     val trips: Map<String, TripRt>,
+    /**
+     * Jusqu'ici le snapshot reste exploitable en fallback : l'heure récupérée la plus lointaine du flux
+     * (max des heures absolues), ou [fetchedAt] + 1 h si le flux n'en contient aucune.
+     */
+    val validUntil: Long,
 )
 
 /** Position d'un véhicule (GTFS-RT VehiclePosition). */
@@ -49,6 +54,7 @@ object RealtimeParser {
     fun parse(bytes: ByteArray, fetchedAt: Long): RealtimeSnapshot {
         val feed = GtfsRealtime.FeedMessage.parseFrom(bytes)
         val trips = HashMap<String, TripRt>()
+        var furthest = 0L
         for (e in feed.entityList) {
             if (!e.hasTripUpdate()) continue
             val tu = e.tripUpdate
@@ -71,8 +77,15 @@ object RealtimeParser {
                         u.scheduleRelationship == GtfsRealtime.TripUpdate.StopTimeUpdate.ScheduleRelationship.SKIPPED,
                 )
             }
+            updates.forEach { u -> u.timeEpoch?.let { if (it > furthest) furthest = it } }
             trips[td.tripId] = TripRt(canceled, updates)
         }
-        return RealtimeSnapshot(fetchedAt, if (feed.header.hasTimestamp()) feed.header.timestamp else 0L, trips)
+        val validUntil = if (furthest > 0) furthest else fetchedAt + 3600
+        return RealtimeSnapshot(
+            fetchedAt,
+            if (feed.header.hasTimestamp()) feed.header.timestamp else 0L,
+            trips,
+            validUntil,
+        )
     }
 }

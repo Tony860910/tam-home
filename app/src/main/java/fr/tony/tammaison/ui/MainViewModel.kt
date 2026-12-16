@@ -20,12 +20,13 @@ import fr.tony.tammaison.session.Notifier
 import fr.tony.tammaison.settings.Favorite
 import fr.tony.tammaison.settings.Place
 import fr.tony.tammaison.settings.ScheduledTrip
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -34,6 +35,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val settings: StateFlow<AppSettings?> = g.settings.flow.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val gtfsStatus = g.gtfs.status
     val session = SessionState.ui
+
+    /** Connectivité système (false = mode avion / pas de réseau). */
+    val online: StateFlow<Boolean> = g.network.online
+    /** Dernière récupération temps réel réussie (secondes epoch), null = jamais. */
+    val realtimeLastFetch: StateFlow<Long?> = g.realtime.lastFetchAt
 
     private val _here = MutableStateFlow<Location?>(null)
     val here: StateFlow<Location?> = _here
@@ -45,6 +51,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch { runCatching { g.gtfs.get() } }
+        // Au retour en ligne, même sans session : rafraîchit « dernier relevé » et les indicateurs d'accueil.
+        viewModelScope.launch {
+            g.network.online.collect { isOnline ->
+                if (isOnline) {
+                    try {
+                        // Borné : un fetch qui pend ne doit pas garder le mutex du repli trop longtemps,
+                        // sinon la boucle de session attend jusqu'au read timeout d'OkHttp.
+                        withTimeoutOrNull(8_000) { g.realtime.get() }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // Proxy injoignable : le libellé garde la dernière lecture connue.
+                    }
+                }
+            }
+        }
     }
 
     fun distanceFromHomeM(): Double? {

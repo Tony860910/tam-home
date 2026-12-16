@@ -38,6 +38,7 @@ object Notifier {
     }
     const val SESSION_ID = 1
     private const val ALERT_ID = 2
+    private const val INFO_ID = 3
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -116,6 +117,19 @@ object Notifier {
         notifyAlert(context, title, text, now)
         wake(context, now)
     }
+
+    /** Notification one-shot silencieuse (canal session) : n'écrase pas le suivi en cours, ni son ni wake. */
+    fun info(context: Context, title: String, text: String) = notify(
+        context, INFO_ID,
+        NotificationCompat.Builder(context, CHANNEL_SESSION)
+            .setSmallIcon(R.drawable.ic_stat_tram)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .setContentIntent(openApp(context))
+            .build(),
+    )
 
     /** Sortie de veille : allume l'écran quelques secondes pour montrer l'alerte. */
     @Suppress("DEPRECATION")

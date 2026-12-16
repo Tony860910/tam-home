@@ -61,4 +61,4 @@ Au premier lancement : autorise la localisation et les notifications, puis va da
 
 ## Limites connues
 - La marche est estimée à vol d'oiseau × 1,3 à 4,8 km/h (vitesse réglable), sans tracé réel des rues.
-- Si une course n'est pas dans le flux temps réel, l'appli utilise l'horaire théorique et l'indique.
+- Si une course n'est pas dans le flux temps réel, l'appli utilise l'horaire théorique et l'indique. Hors ligne (ou proxy injoignable), les dernières données temps réel récupérées sont conservées en fallback tant qu'elles couvrent le futur (~1 h) ; une ligne d'état permanente sur l'accueil affiche « Dernière actualisation : … » (blanc connecté, jaune warning précédé de « Hors ligne » coupé) ; le temps réel reprend automatiquement au retour du réseau.

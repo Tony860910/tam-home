@@ -60,6 +60,16 @@ class TripSessionService : LifecycleService() {
     /** Alerte à faire vibrer au prochain affichage (montée, correspondance, départ raté…). */
     private var pendingAlert: Alert? = null
 
+    // --- Mode des données (rempli à chaque itération là où le Timetable est en portée) -------------
+    /** Plan sans temps réel du tout (théorique seul). */
+    private var dataTheoretical = false
+    /** Dernier relevé temps réel récupéré (secondes epoch). */
+    private var dataLastRealtimeAt: Long? = null
+    /** Téléphone hors ligne (connectivité système). */
+    private var dataOffline = false
+    /** Dernier horodatage de fetch comptabilisé pour l'annonce « temps réel repris ». */
+    private var announcedFetchAt: Long? = null
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         if (intent?.action == ACTION_STOP) {
@@ -107,6 +117,7 @@ class TripSessionService : LifecycleService() {
         onBoard = null; boardHits = 0; lastChosen = null; finalWalk = false; prepareAlerted = null; pendingAlert = null
         choiceAsked = false
         startPos = null; enRoute = false; hurryAlerted = null
+        dataTheoretical = false; dataLastRealtimeAt = null; announcedFetchAt = null
         currentReq = request
         SessionState.set(SessionUi(request, status = "Calcul de l'itinéraire…"))
         job?.cancel()
@@ -163,6 +174,10 @@ class TripSessionService : LifecycleService() {
                 val tt = planner.tt
                 val nowSec = (now - tt.midnightEpoch).toInt()
                 val planSec = (baseEpoch - tt.midnightEpoch).toInt()
+                dataTheoretical = tt.realtimeFetchedAt == null
+                dataLastRealtimeAt = g.realtime.lastFetchAt.value
+                dataOffline = !g.network.online.value
+                announceRealtimeResumed(g)
                 val (oLat, oLon) = origin
                 var warning: String? = null
                 val gps = req.originLat == null
@@ -322,6 +337,16 @@ class TripSessionService : LifecycleService() {
 
     private fun takeAlert(fallback: Alert?): Alert? = (pendingAlert ?: fallback).also { pendingAlert = null }
 
+    /** Annonce une fois, en silencieux, que des données temps réel fraîches arrivent après ≥ 60 s d'écart. */
+    private fun announceRealtimeResumed(g: AppGraph) {
+        val fetch = g.realtime.lastFetchAt.value ?: return
+        val prev = announcedFetchAt
+        announcedFetchAt = fetch
+        if (prev != null && fetch - prev >= 60) {
+            Notifier.info(this, "Temps réel repris", "Les horaires sont de nouveau calculés avec le temps réel.")
+        }
+    }
+
     /**
      * Une étape « à bord ». Renvoie true si l'on est toujours dans le véhicule (écran publié),
      * false si l'on vient d'en descendre ou d'avoir dépassé son arrêt (la suite est replanifiée).
@@ -341,8 +366,18 @@ class TripSessionService : LifecycleService() {
                     Alert("Prépare-toi à descendre", "Prochain arrêt : ${names[ride.alightStop]}")
                 } else null
                 val alert = takeAlert(prepare)
-                Notifier.updateSession(this, alert?.title ?: view.notifTitle, alert?.text ?: view.notifText, alert != null)
-                SessionState.set(SessionUi(req, onBoard = view))
+                val rideText = alert?.text ?: view.notifText
+                Notifier.updateSession(
+                    this, alert?.title ?: view.notifTitle,
+                    if (dataTheoretical) "$rideText · horaires théoriques" else rideText,
+                    alert != null, alert?.now == true,
+                )
+                SessionState.set(
+                    SessionUi(
+                        req, onBoard = view,
+                        theoretical = dataTheoretical, lastRealtimeAt = dataLastRealtimeAt, offline = dataOffline,
+                    ),
+                )
                 return true
             }
             AlightState.ALIGHTED -> {
@@ -439,8 +474,14 @@ class TripSessionService : LifecycleService() {
             finalWalk || view.enRoute -> view.notifText
             else -> chosenText(view)
         }
-        Notifier.updateSession(this, title, text, alert != null, alert?.now == true)
-        SessionState.set(SessionUi(req, options = views, selected = selected, warning = warning))
+        val marked = if (dataTheoretical && view.badges.isNotEmpty()) "$text · horaires théoriques" else text
+        Notifier.updateSession(this, title, marked, alert != null, alert?.now == true)
+        SessionState.set(
+            SessionUi(
+                req, options = views, selected = selected, warning = warning,
+                theoretical = dataTheoretical, lastRealtimeAt = dataLastRealtimeAt, offline = dataOffline,
+            ),
+        )
     }
 
     /** « Tu pars dans 8 min » / « Tu pars maintenant ». */
