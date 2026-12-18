@@ -22,6 +22,8 @@ data class ApproachView(
     /** Position du véhicule : GPS du flux TaM si [live], sinon estimée d'après les horaires. */
     val vehicle: GeoPt,
     val live: Boolean,
+    /** Horaires de la course mis à jour par le temps réel TaM (retards compris). */
+    val realtimeTimes: Boolean = false,
     /** Index (dans [path]) du prochain arrêt que le véhicule va desservir. */
     val nextIndex: Int,
     /** Arrêts restants avant l'arrêt de montée (0 = il y arrive). */
@@ -73,6 +75,7 @@ object Approach {
             boardName = d.stopNames[boardStop],
             vehicle = vehicle?.let { GeoPt(it.lat, it.lon) } ?: estimated,
             live = vehicle != null,
+            realtimeTimes = t.realtime,
             nextIndex = next,
             stopsAway = if (passed) 0 else board - next,
             boardSec = times[board],

@@ -78,16 +78,17 @@ internal fun ApproachCard(vm: MainViewModel, v: JourneyView) {
             Spacer(Modifier.size(8.dp))
             Text(a.sentence, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
         }
+        val vehicleWord = if (a.view.isTram) "tram" else "bus"
+        val (dotColor, label) = when {
+            a.view.live -> Color(0xFF4CAF50) to "Position GPS du $vehicleWord en direct"
+            a.view.realtimeTimes -> TamColors.SliderBlue to
+                "Position calculée avec l'horaire temps réel (ce $vehicleWord n'envoie pas son GPS)"
+            else -> TamColors.Warning to "Position estimée d'après les horaires théoriques"
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(8.dp).background(if (a.view.live) Color(0xFF4CAF50) else TamColors.Warning, CircleShape),
-            )
+            Box(Modifier.size(8.dp).background(dotColor, CircleShape))
             Spacer(Modifier.size(6.dp))
-            Text(
-                if (a.view.live) "Position GPS du ${if (a.view.isTram) "tram" else "bus"} en direct"
-                else "Position estimée d'après les horaires",
-                style = MaterialTheme.typography.labelMedium, color = TamColors.OnCardMuted,
-            )
+            Text(label, style = MaterialTheme.typography.labelMedium, color = TamColors.OnCardMuted)
         }
         ApproachMap(a.view, here?.let { GeoPoint(it.latitude, it.longitude) })
     }

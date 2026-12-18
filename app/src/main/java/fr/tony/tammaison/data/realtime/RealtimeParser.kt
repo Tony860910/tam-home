@@ -11,7 +11,8 @@ class StopRt(
     val skipped: Boolean,
 )
 
-class TripRt(val canceled: Boolean, val updates: List<StopRt>)
+/** [vehicleId] : numéro du véhicule qui assure la course, s'il est publié (sert à retrouver sa position). */
+class TripRt(val canceled: Boolean, val updates: List<StopRt>, val vehicleId: String? = null)
 
 class RealtimeSnapshot(
     val fetchedAt: Long,
@@ -32,6 +33,8 @@ class VehicleSnapshot(
     val fetchedAt: Long,
     /** Clé : trip_id tel que publié dans le flux. */
     val byTrip: Map<String, VehicleRt>,
+    /** Clé : numéro du véhicule (même véhicule publié sous un autre trip_id, ou course ajoutée). */
+    val byVehicle: Map<String, VehicleRt> = emptyMap(),
 )
 
 /** Perturbation publiée par la TaM (GTFS-RT Alert). */
@@ -100,17 +103,20 @@ object RealtimeParser {
     fun parseVehicles(bytes: ByteArray, fetchedAt: Long): VehicleSnapshot {
         val feed = GtfsRealtime.FeedMessage.parseFrom(bytes)
         val out = HashMap<String, VehicleRt>()
+        val byVehicle = HashMap<String, VehicleRt>()
         for (e in feed.entityList) {
             if (!e.hasVehicle()) continue
             val v = e.vehicle
-            if (!v.hasTrip() || !v.trip.hasTripId() || !v.hasPosition()) continue
-            out[v.trip.tripId] = VehicleRt(
+            if (!v.hasPosition()) continue
+            val rt = VehicleRt(
                 v.position.latitude.toDouble(), v.position.longitude.toDouble(),
                 if (v.hasStopId()) v.stopId else null,
                 if (v.hasTimestamp()) v.timestamp else 0L,
             )
+            if (v.hasTrip() && v.trip.hasTripId()) out[v.trip.tripId] = rt
+            if (v.hasVehicle() && v.vehicle.hasId() && v.vehicle.id.isNotBlank()) byVehicle[v.vehicle.id] = rt
         }
-        return VehicleSnapshot(fetchedAt, out)
+        return VehicleSnapshot(fetchedAt, out, byVehicle)
     }
 
     fun parse(bytes: ByteArray, fetchedAt: Long): RealtimeSnapshot {
@@ -140,7 +146,8 @@ object RealtimeParser {
                 )
             }
             updates.forEach { u -> u.timeEpoch?.let { if (it > furthest) furthest = it } }
-            trips[td.tripId] = TripRt(canceled, updates)
+            val vehicleId = if (tu.hasVehicle() && tu.vehicle.hasId()) tu.vehicle.id.takeIf { it.isNotBlank() } else null
+            trips[td.tripId] = TripRt(canceled, updates, vehicleId)
         }
         val validUntil = if (furthest > 0) furthest else fetchedAt + 3600
         return RealtimeSnapshot(

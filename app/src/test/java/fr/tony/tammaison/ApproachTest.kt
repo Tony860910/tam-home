@@ -3,7 +3,11 @@ package fr.tony.tammaison
 import fr.tony.tammaison.RoutingTest.Companion.DATE
 import fr.tony.tammaison.RoutingTest.Companion.ZONE
 import fr.tony.tammaison.RoutingTest.Companion.t
+import fr.tony.tammaison.data.realtime.RealtimeSnapshot
+import fr.tony.tammaison.data.realtime.TripRt
 import fr.tony.tammaison.data.realtime.VehicleRt
+import fr.tony.tammaison.data.realtime.VehicleSnapshot
+import fr.tony.tammaison.routing.OnBoard
 import fr.tony.tammaison.routing.Approach
 import fr.tony.tammaison.routing.Timetable
 import org.junit.Assert.assertEquals
@@ -58,5 +62,20 @@ class ApproachTest {
         assertTrue(a.live)
         assertEquals(43.61, a.vehicle.lat, 0.0)
         assertEquals(3.87, a.vehicle.lon, 0.0)
+    }
+
+    @Test fun vehicleFoundByVehicleIdWhenTripIdDiffers() {
+        RoutingTest.setUp()
+        val data = RoutingTest.data
+        val rt = RealtimeSnapshot(0, 0, mapOf("U_1000-14" to TripRt(false, listOf(fr.tony.tammaison.data.realtime.StopRt(-1, "A", 60, null, false)), "2123")), 3600)
+        val tt = Timetable.build(data, DATE, ZONE, rt)
+        val trip = data.findTrip("U_1000-14")
+        val pos = VehicleRt(43.6, 3.88, null, 0)
+        // Le flux des positions publie le véhicule sous un autre trip_id (course ajoutée).
+        val vehicles = VehicleSnapshot(0, mapOf("U_14-1-T150-0-213100-14" to pos), mapOf("2123" to pos))
+        assertEquals(pos, OnBoard.vehicleFor(tt, vehicles, trip, rt))
+        assertEquals(null, OnBoard.vehicleFor(tt, vehicles, trip, null))
+        val a = Approach.compute(tt, trip, data.stopIds.indexOf("C"), t(8, 6), t(8, 1), null)!!
+        assertTrue(a.realtimeTimes)
     }
 }

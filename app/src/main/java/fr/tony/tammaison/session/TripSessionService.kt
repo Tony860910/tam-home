@@ -259,7 +259,7 @@ class TripSessionService : LifecycleService() {
                     val ride = chosen.firstRide
                     if (gps && selected != null && ride != null) {
                         val vehicle = if (nowSec >= ride.startSec - 120) {
-                            OnBoard.vehicleFor(tt, g.realtime.vehicles(), ride.trip)
+                            OnBoard.vehicleFor(tt, g.realtime.vehicles(), ride.trip, runCatching { g.realtime.get() }.getOrNull())
                         } else null
                         boardHits = if (OnBoard.looksOnBoard(tt, ride, oLat, oLon, nowSec, vehicle)) boardHits + 1 else 0
                         if (boardHits >= 2) {
@@ -361,7 +361,7 @@ class TripSessionService : LifecycleService() {
         req: SessionRequest, g: AppGraph, tt: Timetable, ob: Journey, lat: Double, lon: Double, nowSec: Int,
     ): Boolean {
         val ride = ob.firstRide ?: run { onBoard = null; return false }
-        val vehicle = OnBoard.vehicleFor(tt, g.realtime.vehicles(), ride.trip)
+        val vehicle = OnBoard.vehicleFor(tt, g.realtime.vehicles(), ride.trip, runCatching { g.realtime.get() }.getOrNull())
         val status = OnBoard.status(tt, ride, nowSec)
         val names = tt.data.stopNames
         when (OnBoard.alightState(tt, status, lat, lon, nowSec, vehicle)) {

@@ -154,7 +154,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val now = nowEpoch()
         val tt = g.planner(now).tt
         val nowSec = (now - tt.midnightEpoch).toInt()
-        val vehicle = runCatching { OnBoard.vehicleFor(tt, g.realtime.vehicles(), trip) }.getOrNull()
+        val vehicle = runCatching { OnBoard.vehicleFor(tt, g.realtime.vehicles(), trip, runCatching { g.realtime.get() }.getOrNull()) }.getOrNull()
         Approach.compute(tt, trip, boardStop, boardSec, nowSec, vehicle)?.let { ApproachUi(it, Approach.sentence(it)) }
     }.getOrNull()
 
