@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -14,6 +16,14 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1"
+
+        // Clé Stadia Maps (fond de carte) : local.properties « stadia.apiKey=… » ou variable STADIA_API_KEY (CI).
+        // Absente → fond OpenStreetMap adouci.
+        val localProps = Properties().apply {
+            rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+        }
+        val stadiaKey = localProps.getProperty("stadia.apiKey") ?: System.getenv("STADIA_API_KEY") ?: ""
+        buildConfigField("String", "STADIA_API_KEY", "\"${stadiaKey.trim()}\"")
     }
 
     signingConfigs {
@@ -40,6 +50,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     testOptions {
         unitTests.isReturnDefaultValues = true

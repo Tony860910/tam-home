@@ -45,6 +45,7 @@ import fr.tony.tammaison.routing.JourneyView
 import kotlinx.coroutines.delay
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
@@ -101,8 +102,14 @@ private fun ApproachMap(a: ApproachView, me: GeoPoint?) {
     val map = remember {
         initOsm(context)
         MapView(context).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
-            overlayManager.tilesOverlay.setColorFilter(softTiles())
+            val stadia = stadiaTiles()
+            if (stadia != null) {
+                setTileSource(stadia)
+                isTilesScaledToDpi = true
+            } else {
+                setTileSource(TileSourceFactory.MAPNIK)
+                overlayManager.tilesOverlay.setColorFilter(softTiles())
+            }
             overlayManager.tilesOverlay.loadingBackgroundColor = android.graphics.Color.rgb(242, 241, 236)
             overlayManager.tilesOverlay.loadingLineColor = android.graphics.Color.rgb(242, 241, 236)
             overlays.add(CopyrightOverlay(context).apply { setTextSize(9) })
@@ -133,7 +140,21 @@ private fun ApproachMap(a: ApproachView, me: GeoPoint?) {
 }
 
 /**
- * Fond OpenStreetMap adouci : couleurs désaturées et éclaircies, pour une carte claire et épurée
+ * Fond Stadia Maps « Alidade Smooth » (clair et épuré, données OpenStreetMap), si une clé est fournie
+ * au build (voir app/build.gradle.kts). Tuiles @2x pour un rendu net.
+ */
+private fun stadiaTiles(): XYTileSource? {
+    val key = fr.tony.tammaison.BuildConfig.STADIA_API_KEY
+    if (key.isBlank()) return null
+    return XYTileSource(
+        "StadiaAlidadeSmooth", 0, 20, 256, "@2x.png?api_key=$key",
+        arrayOf("https://tiles.stadiamaps.com/tiles/alidade_smooth/"),
+        "© Stadia Maps © OpenMapTiles © OpenStreetMap",
+    )
+}
+
+/**
+ * Sans clé Stadia : fond OpenStreetMap adouci : couleurs désaturées et éclaircies, pour une carte claire et épurée
  * (proche des cartes des applis de transport) où le tracé de la ligne ressort.
  */
 private fun softTiles(): ColorMatrixColorFilter {
