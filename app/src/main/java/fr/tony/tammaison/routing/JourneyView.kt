@@ -35,6 +35,9 @@ data class JourneyView(
     val notifText: String,
     /** Course du premier véhicule (identifie le départ choisi), -1 si à pied. */
     val trip: Int = -1,
+    /** Arrêt de montée du premier tram/bus et heure de passage prévue (pour la carte d'approche). */
+    val boardStop: Int = -1,
+    val boardSec: Int = 0,
     /** « 15:07 » */
     val leaveAt: String = "",
     /** « dans 5 min » / « maintenant » */
@@ -84,6 +87,8 @@ object JourneyViews {
         val dt = j.leaveSec - nowSec
         v.copy(
             trip = j.firstRide?.trip ?: -1,
+            boardStop = j.firstRide?.boardStop ?: -1,
+            boardSec = j.firstRide?.startSec ?: 0,
             leaveAt = hhmm(j.leaveSec),
             leaveIn = if (dt <= 30) "maintenant" else "dans ${duration(dt)}",
             arriveAt = hhmm(j.arriveSec),

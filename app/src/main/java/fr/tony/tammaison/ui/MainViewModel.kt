@@ -11,7 +11,10 @@ import fr.tony.tammaison.data.realtime.AlertMatch
 import fr.tony.tammaison.data.realtime.Disruption
 import fr.tony.tammaison.geo.Walking
 import fr.tony.tammaison.graph
+import fr.tony.tammaison.routing.Approach
+import fr.tony.tammaison.routing.ApproachView
 import fr.tony.tammaison.routing.BoardLine
+import fr.tony.tammaison.routing.OnBoard
 import fr.tony.tammaison.routing.JourneyText
 import fr.tony.tammaison.routing.StopBoard
 import fr.tony.tammaison.session.DepartureAlarm
@@ -146,6 +149,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Recalcule le tableau des départs de [name] (temps réel compris). */
+    /** Carte « ton tram arrive » : où est la course choisie par rapport à l'arrêt de montée. */
+    suspend fun loadApproach(trip: Int, boardStop: Int, boardSec: Int): ApproachUi? = runCatching {
+        val now = nowEpoch()
+        val tt = g.planner(now).tt
+        val nowSec = (now - tt.midnightEpoch).toInt()
+        val vehicle = runCatching { OnBoard.vehicleFor(tt, g.realtime.vehicles(), trip) }.getOrNull()
+        Approach.compute(tt, trip, boardStop, boardSec, nowSec, vehicle)?.let { ApproachUi(it, Approach.sentence(it)) }
+    }.getOrNull()
+
     suspend fun loadBoard(name: String) {
         runCatching { board(name, perLine = 3) }.getOrNull()?.let { if (currentStop.value == name) stopBoard.value = it }
     }
@@ -350,3 +362,5 @@ data class StopBoardUi(
     val distM: Double? = null,
     val disruptions: List<Disruption> = emptyList(),
 )
+
+data class ApproachUi(val view: ApproachView, val sentence: String)

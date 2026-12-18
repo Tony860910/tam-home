@@ -24,10 +24,10 @@ object OnBoard {
     const val NEAR_VEHICLE_M = 150.0
     const val NEAR_STOP_M = 120.0
 
-    private class TripTimes(val stops: IntArray, val times: IntArray, val realtime: Boolean)
+    internal class TripTimes(val stops: IntArray, val times: IntArray, val realtime: Boolean)
 
     /** Horaires à jour de la course (temps réel appliqué), pour l'occurrence la plus proche de [nearSec]. */
-    private fun tripTimes(tt: Timetable, trip: Int, nearSec: Int): TripTimes? {
+    internal fun tripTimes(tt: Timetable, trip: Int, nearSec: Int): TripTimes? {
         val p = tt.data.tripPattern[trip]
         val stops = tt.patternStops(p)
         val len = stops.size
