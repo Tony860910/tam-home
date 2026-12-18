@@ -16,6 +16,13 @@ android {
         versionName = "0.1"
     }
 
+    signingConfigs {
+        getByName("debug") {
+            // CI : clé fournie par le secret DEBUG_KEYSTORE_B64 (même clé que sur le Mac → mises à jour possibles).
+            System.getenv("DEBUG_KEYSTORE")?.let { storeFile = file(it) }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
