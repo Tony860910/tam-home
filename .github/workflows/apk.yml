@@ -40,9 +40,6 @@ jobs:
           fi
 
       - name: Tests et APK
-        env:
-          # Clé Stadia Maps (fond de carte) ; absente → fond OpenStreetMap adouci.
-          STADIA_API_KEY: ${{ secrets.STADIA_API_KEY }}
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
 
       # Les PR sont seulement compilées et testées ; la publication ne se fait que sur main.
