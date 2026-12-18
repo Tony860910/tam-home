@@ -300,6 +300,7 @@ private fun SessionCard(s: fr.tony.tammaison.session.SessionUi, onStop: () -> Un
             // « Retour » : on revoit la liste sans annuler le choix (le suivi continue).
             var showList by remember(sel) { mutableStateOf(false) }
             if (showList && sel != null) BackHandler { showList = false }
+            if (ob == null) s.disruptions.forEach { DisruptionBanner(it) }
             // Mode du plan : la fraîcheur et « hors ligne » vivent dans la ligne d'accueil
             // (toujours affichée, au même emplacement) — pas de doublon ici.
             val hasVehicle = ob != null || s.options.any { it.badges.isNotEmpty() }

@@ -30,6 +30,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -87,6 +90,7 @@ fun StopScreen(vm: MainViewModel, onBack: () -> Unit, onTripStarted: () -> Unit)
             style = MaterialTheme.typography.bodySmall,
             color = if (b.realtimeAt != null) TamColors.OnCardMuted else TamColors.Warning,
         )
+        b.disruptions.forEach { DisruptionBanner(it) }
         if (b.lines.isEmpty()) {
             Text("Aucun passage dans les 2 prochaines heures.")
         }
@@ -205,6 +209,34 @@ private fun StopRow(s: StopBoardUi, onOpen: (String) -> Unit) {
             if (s.lines.size > 4) {
                 Text("+ ${s.lines.size - 4} autres directions", style = MaterialTheme.typography.bodySmall, color = TamColors.OnCardMuted)
             }
+        }
+    }
+}
+
+/** Bandeau orange « perturbation » avec les lignes concernées ; le détail se déplie au toucher. */
+@Composable
+internal fun DisruptionBanner(d: fr.tony.tammaison.data.realtime.Disruption) {
+    var open by remember(d.id) { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth()
+            .background(Color(0xFF5A3A00), RoundedCornerShape(14.dp))
+            .border(1.dp, TamColors.Warning, RoundedCornerShape(14.dp))
+            .clickable(enabled = d.text.isNotBlank()) { open = !open }
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("⚠️", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Perturbation · ligne${if (d.lines.size > 1) "s" else ""} ${d.lines.joinToString(", ")}",
+                fontWeight = FontWeight.Bold, color = TamColors.Warning, modifier = Modifier.weight(1f),
+            )
+        }
+        Text(d.title, color = Color.White)
+        if (d.text.isNotBlank()) {
+            if (open) Text(d.text, style = MaterialTheme.typography.bodySmall, color = TamColors.OnCardMuted)
+            else Text("Toucher pour le détail", style = MaterialTheme.typography.labelSmall, color = TamColors.OnCardMuted)
         }
     }
 }

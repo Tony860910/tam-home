@@ -75,7 +75,27 @@ class RealtimeRepository(private val http: OkHttpClient, context: Context) {
         }
     }
 
+    @Volatile private var lastAlerts: AlertSnapshot? = null
+    private val alertsMutex = Mutex()
+
+    /** Perturbations TaM (Alert.pb), cache de [maxAgeSec] secondes ; en cas d'erreur, la dernière liste de moins d'1 h. */
+    suspend fun alerts(maxAgeSec: Long = 120): AlertSnapshot? = alertsMutex.withLock {
+        val now = System.currentTimeMillis() / 1000
+        lastAlerts?.takeIf { now - it.fetchedAt < maxAgeSec }?.let { return@withLock it }
+        withContext(Dispatchers.IO) {
+            try {
+                http.newCall(Request.Builder().url(ALERTS_URL).build()).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use lastAlerts
+                    RealtimeParser.parseAlerts(resp.body!!.bytes(), now).also { lastAlerts = it }
+                }
+            } catch (e: Exception) {
+                lastAlerts?.takeIf { now - it.fetchedAt < 3600 }
+            }
+        }
+    }
+
     companion object {
+        const val ALERTS_URL = "https://gtfsproxy.e-tam.fr/COMMON/Alert.pb"
         const val VEHICLES_URL = "https://gtfsproxy.e-tam.fr/COMMON/VehiclePosition.pb"
         const val TRIP_UPDATES_URL = "https://gtfsproxy.e-tam.fr/COMMON/TripUpdate.pb"
         private const val PREFS = "realtime"

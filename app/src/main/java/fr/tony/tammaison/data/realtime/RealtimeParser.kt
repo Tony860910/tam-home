@@ -34,7 +34,69 @@ class VehicleSnapshot(
     val byTrip: Map<String, VehicleRt>,
 )
 
+/** Perturbation publiée par la TaM (GTFS-RT Alert). */
+class TransitAlert(
+    val id: String,
+    val header: String,
+    val description: String,
+    /** route_id tels que publiés dans le flux. */
+    val routeIds: Set<String>,
+    /** Périodes d'activité (secondes epoch, bornes 0 = ouvertes) ; vide = toujours active. */
+    val periods: List<Pair<Long, Long>>,
+) {
+    fun activeAt(now: Long): Boolean =
+        periods.isEmpty() || periods.any { (a, b) -> (a == 0L || now >= a) && (b == 0L || now <= b) }
+}
+
+class AlertSnapshot(val fetchedAt: Long, val alerts: List<TransitAlert>)
+
+/** Perturbation prête à afficher : lignes concernées (numéros) et texte. */
+data class Disruption(val id: String, val lines: List<String>, val title: String, val text: String)
+
+object AlertMatch {
+    private val PREFIX = Regex("^[A-Z]_")
+    private val SUFFIX = Regex("-\\d+$")
+
+    /** « U_4-14 » → « 4 » : même normalisation que pour les trip_id du temps réel. */
+    fun normalizeRouteId(id: String): String = id.replace(PREFIX, "").replace(SUFFIX, "")
+
+    /** Perturbations actives à [now], avec les numéros de ligne GTFS concernés (celles sans ligne connue sont ignorées). */
+    fun disruptions(data: fr.tony.tammaison.data.gtfs.GtfsData, snap: AlertSnapshot?, now: Long): List<Disruption> {
+        if (snap == null) return emptyList()
+        val byId = HashMap<String, Int>()
+        data.routeIds.forEachIndexed { i, r -> byId[r] = i }
+        return snap.alerts.filter { it.activeAt(now) }.mapNotNull { a ->
+            val lines = a.routeIds.mapNotNull { r -> (byId[r] ?: byId[normalizeRouteId(r)])?.let { data.routeShortNames[it] } }
+                .distinct().sortedWith(compareBy({ it.toIntOrNull() ?: Int.MAX_VALUE }, { it }))
+            if (lines.isEmpty() || a.header.isBlank() && a.description.isBlank()) null
+            else Disruption(a.id, lines, a.header.ifBlank { "Perturbation" }, a.description)
+        }
+    }
+}
+
 object RealtimeParser {
+    private fun GtfsRealtime.TranslatedString.text(): String {
+        if (translationCount == 0) return ""
+        return (translationList.firstOrNull { it.language.startsWith("fr") } ?: translationList.first()).text.trim()
+    }
+
+    fun parseAlerts(bytes: ByteArray, fetchedAt: Long): AlertSnapshot {
+        val feed = GtfsRealtime.FeedMessage.parseFrom(bytes)
+        val out = ArrayList<TransitAlert>()
+        for (e in feed.entityList) {
+            if (!e.hasAlert() || e.isDeleted) continue
+            val a = e.alert
+            out += TransitAlert(
+                id = e.id,
+                header = if (a.hasHeaderText()) a.headerText.text() else "",
+                description = if (a.hasDescriptionText()) a.descriptionText.text() else "",
+                routeIds = a.informedEntityList.filter { it.hasRouteId() }.map { it.routeId }.toSet(),
+                periods = a.activePeriodList.map { (if (it.hasStart()) it.start else 0L) to (if (it.hasEnd()) it.end else 0L) },
+            )
+        }
+        return AlertSnapshot(fetchedAt, out)
+    }
+
     fun parseVehicles(bytes: ByteArray, fetchedAt: Long): VehicleSnapshot {
         val feed = GtfsRealtime.FeedMessage.parseFrom(bytes)
         val out = HashMap<String, VehicleRt>()

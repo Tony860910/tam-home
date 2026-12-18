@@ -7,6 +7,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import fr.tony.tammaison.AppGraph
+import fr.tony.tammaison.data.realtime.AlertMatch
+import fr.tony.tammaison.data.realtime.Disruption
 import fr.tony.tammaison.geo.Walking
 import fr.tony.tammaison.graph
 import fr.tony.tammaison.routing.BoardLine
@@ -175,13 +177,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val stops = StopBoard.stopsNamed(tt.data, name)
         if (stops.isEmpty()) return null
         val nowSec = (now - tt.midnightEpoch).toInt()
+        val lines = StopBoard.departures(tt, stops, nowSec, perLine)
+        val lineNames = lines.map { it.line }.toSet()
+        val disruptions = AlertMatch.disruptions(tt.data, runCatching { g.realtime.alerts() }.getOrNull(), now)
+            .filter { d -> d.lines.any { it in lineNames } }
         return StopBoardUi(
             name = name,
             lat = stops.map { tt.data.stopLat[it] }.average(),
             lon = stops.map { tt.data.stopLon[it] }.average(),
             nowSec = nowSec,
-            lines = StopBoard.departures(tt, stops, nowSec, perLine),
+            lines = lines,
             realtimeAt = tt.realtimeFetchedAt,
+            disruptions = disruptions,
         )
     }
 
@@ -341,4 +348,5 @@ data class StopBoardUi(
     val realtimeAt: Long?,
     val favorite: Boolean = false,
     val distM: Double? = null,
+    val disruptions: List<Disruption> = emptyList(),
 )
