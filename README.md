@@ -5,6 +5,11 @@ Appli Android perso. Elle indique **quand partir et quel tram ou bus prendre** p
 - **Rentrer** : la position est suivie et la notification se met à jour en continu (« Pars dans 3 min · Tram 1 vers Mosson à Comédie à 11:07, temps réel »). Le téléphone vibre à 3 min, puis au moment de partir, et aussi si le tram prend du retard.
 - **Aller à…** (proposé quand tu es à la maison) : tu saisis une adresse et, si tu veux, une heure d'arrivée. Si le départ est loin, une alarme réveille l'appli 30 min avant pour affiner avec le temps réel.
 
+## Télécharger l'appli
+**[⬇️ TaM-Home-debug.apk (dernière version)](https://github.com/Tony860910/tam-home/releases/latest/download/TaM-Home-debug.apk)**
+
+Ouvre ce lien sur le téléphone Android, puis ouvre le fichier téléchargé et autorise l'installation si Android le demande. L'APK est recompilé automatiquement à chaque changement sur `main`.
+
 ## Données
 | Source | URL |
 |---|---|

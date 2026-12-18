@@ -1,0 +1,56 @@
+# Compile l'APK à chaque push sur main et le publie dans la release « Dernière version ».
+# Lien stable : https://github.com/Tony860910/tam-home/releases/latest/download/TaM-Home-debug.apk
+name: APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      # Même clé de signature que les APK compilés sur le Mac : les mises à jour s'installent par-dessus.
+      - name: Clé de signature
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_B64" ]; then
+            mkdir -p ~/.android
+            echo "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          else
+            echo "::warning::Secret DEBUG_KEYSTORE_B64 absent : APK signé avec une clé temporaire"
+          fi
+
+      - name: Tests et APK
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+
+      - name: Publier « Dernière version »
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHORT=$(git rev-parse --short HEAD)
+          gh release delete latest-apk --cleanup-tag --yes || true
+          gh release create latest-apk app/build/outputs/apk/debug/TaM-Home-debug.apk \
+            --target "$GITHUB_SHA" --latest \
+            --title "Dernière version ($SHORT)" \
+            --notes "APK compilé automatiquement depuis le commit $SHORT de main.
+
+          Lien direct (toujours la dernière version) :
+          https://github.com/${{ github.repository }}/releases/latest/download/TaM-Home-debug.apk"
