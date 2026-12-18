@@ -97,7 +97,7 @@ private val HHMM = DateTimeFormatter.ofPattern("HH:mm")
 private val DMY = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 
 @Composable
-private fun Page(title: String, onBack: (() -> Unit)?, actions: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
+internal fun Page(title: String, onBack: (() -> Unit)?, actions: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -112,7 +112,7 @@ private fun Page(title: String, onBack: (() -> Unit)?, actions: @Composable () -
 }
 
 @Composable
-private fun MessageDialog(vm: MainViewModel) {
+internal fun MessageDialog(vm: MainViewModel) {
     val message by vm.message.collectAsState()
     message?.let {
         AlertDialog(
@@ -128,7 +128,7 @@ private fun MessageDialog(vm: MainViewModel) {
 // ------------------------------------------------------------------------------------------------
 
 @Composable
-fun HomeScreen(vm: MainViewModel, onGoto: () -> Unit, onSettings: () -> Unit) {
+fun HomeScreen(vm: MainViewModel, onGoto: () -> Unit, onSettings: () -> Unit, onOpenStop: (String) -> Unit = {}) {
     val settings by vm.settings.collectAsState()
     val session by vm.session.collectAsState()
     val gtfs by vm.gtfsStatus.collectAsState()
@@ -249,6 +249,8 @@ fun HomeScreen(vm: MainViewModel, onGoto: () -> Unit, onSettings: () -> Unit) {
                 )
             }
         }
+
+        HomeStops(vm, onOpenStop)
 
         Text(
             "Maison : ${st.home.label}",
@@ -558,10 +560,10 @@ private fun LinePill(item: TimelineItem) {
     }
 }
 
-private fun hexColor(hex: String): Color =
+internal fun hexColor(hex: String): Color =
     runCatching { Color(android.graphics.Color.parseColor("#$hex")) }.getOrDefault(Color.Gray)
 
-private fun formatDistance(m: Double) = if (m < 1000) "${m.roundToInt()} m" else "%.1f km".format(m / 1000)
+internal fun formatDistance(m: Double) = if (m < 1000) "${m.roundToInt()} m" else "%.1f km".format(m / 1000)
 
 // ------------------------------------------------------------------------------------------------
 // Recherche d'adresse ou de lieu (réutilisée par « Aller à » et les réglages)
@@ -609,7 +611,7 @@ private fun PlacePicker(vm: MainViewModel, label: String, onPick: (Place) -> Uni
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DestinationScreen(vm: MainViewModel, onDone: () -> Unit) {
+fun DestinationScreen(vm: MainViewModel, onDone: () -> Unit, onOpenStop: (String) -> Unit = {}) {
     var dest by remember { mutableStateOf<Place?>(null) }
     var mode by remember { mutableStateOf(TimeMode.NOW) }
     var showPicker by remember { mutableStateOf(false) }
@@ -642,6 +644,11 @@ fun DestinationScreen(vm: MainViewModel, onDone: () -> Unit) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(d.label, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
                 TextButton(onClick = { dest = null; vm.clearSearch() }) { Text("Changer") }
+            }
+        }
+        if (d.isStop) {
+            OutlinedButton(onClick = { onOpenStop(d.label) }, modifier = Modifier.fillMaxWidth()) {
+                Text("🕒  Prochains passages à cet arrêt", color = Color.White)
             }
         }
         ModeChips(mode, withNow = true) { mode = it; refresh() }

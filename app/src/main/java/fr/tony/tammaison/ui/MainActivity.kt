@@ -22,7 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 
-enum class Screen { Home, Destination, Settings }
+enum class Screen { Home, Destination, Settings, Stop }
 
 class MainActivity : ComponentActivity() {
 
@@ -64,8 +64,14 @@ private fun App(vm: MainViewModel) {
             vm,
             onGoto = { vm.clearSearch(); screen = Screen.Destination },
             onSettings = { vm.clearSearch(); screen = Screen.Settings },
+            onOpenStop = { vm.openStop(it); screen = Screen.Stop },
         )
-        Screen.Destination -> DestinationScreen(vm, onDone = { vm.clearSearch(); screen = Screen.Home })
+        Screen.Destination -> DestinationScreen(
+            vm,
+            onDone = { vm.clearSearch(); screen = Screen.Home },
+            onOpenStop = { vm.clearSearch(); vm.openStop(it); screen = Screen.Stop },
+        )
+        Screen.Stop -> StopScreen(vm, onBack = { screen = Screen.Home }, onTripStarted = { screen = Screen.Home })
         Screen.Settings -> SettingsScreen(vm, onDone = { vm.clearSearch(); screen = Screen.Home })
     }
 }
