@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.drawable.BitmapDrawable
 import android.view.MotionEvent
@@ -47,6 +49,7 @@ import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.CopyrightOverlay
 import org.osmdroid.views.overlay.Polyline
 import java.io.File
 
@@ -99,6 +102,10 @@ private fun ApproachMap(a: ApproachView, me: GeoPoint?) {
         initOsm(context)
         MapView(context).apply {
             setTileSource(TileSourceFactory.MAPNIK)
+            overlayManager.tilesOverlay.setColorFilter(softTiles())
+            overlayManager.tilesOverlay.loadingBackgroundColor = android.graphics.Color.rgb(242, 241, 236)
+            overlayManager.tilesOverlay.loadingLineColor = android.graphics.Color.rgb(242, 241, 236)
+            overlays.add(CopyrightOverlay(context).apply { setTextSize(9) })
             setMultiTouchControls(true)
             zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
             minZoomLevel = 11.0
@@ -123,6 +130,25 @@ private fun ApproachMap(a: ApproachView, me: GeoPoint?) {
         modifier = Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(16.dp)),
         update = { layers.show(a, me) },
     )
+}
+
+/**
+ * Fond OpenStreetMap adouci : couleurs désaturées et éclaircies, pour une carte claire et épurée
+ * (proche des cartes des applis de transport) où le tracé de la ligne ressort.
+ */
+private fun softTiles(): ColorMatrixColorFilter {
+    val m = ColorMatrix().apply { setSaturation(0.45f) }
+    // Éclaircit : 85 % de la couleur + un voile blanc, comme un fond « pastel ».
+    val light = ColorMatrix(
+        floatArrayOf(
+            0.85f, 0f, 0f, 0f, 36f,
+            0f, 0.85f, 0f, 0f, 36f,
+            0f, 0f, 0.85f, 0f, 38f,
+            0f, 0f, 0f, 1f, 0f,
+        ),
+    )
+    m.postConcat(light)
+    return ColorMatrixColorFilter(m)
 }
 
 private var osmReady = false
