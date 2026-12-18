@@ -5,13 +5,14 @@ name: APK
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: apk
+  group: apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -41,7 +42,9 @@ jobs:
       - name: Tests et APK
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
 
+      # Les PR sont seulement compilées et testées ; la publication ne se fait que sur main.
       - name: Publier « Dernière version »
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
