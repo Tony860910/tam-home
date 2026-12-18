@@ -169,7 +169,7 @@ fun HomeScreen(vm: MainViewModel, onGoto: () -> Unit, onSettings: () -> Unit, on
 
         val current = session
         if (current != null) {
-            SessionCard(current, onStop = vm::stopSession, onSelect = vm::selectDeparture)
+            SessionCard(current, onStop = vm::stopSession, onSelect = vm::selectDeparture, approach = { ApproachCard(vm, it) })
             return@Page
         }
 
@@ -288,7 +288,12 @@ private fun FreshnessStatus(vm: MainViewModel) {
 }
 
 @Composable
-private fun SessionCard(s: fr.tony.tammaison.session.SessionUi, onStop: () -> Unit, onSelect: (Int?) -> Unit) {
+private fun SessionCard(
+    s: fr.tony.tammaison.session.SessionUi,
+    onStop: () -> Unit,
+    onSelect: (Int?) -> Unit,
+    approach: @Composable (fr.tony.tammaison.routing.JourneyView) -> Unit = {},
+) {
     Card(
         Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = TamColors.CardDark, contentColor = Color.White),
@@ -329,7 +334,7 @@ private fun SessionCard(s: fr.tony.tammaison.session.SessionUi, onStop: () -> Un
                         }
                     }
                 }
-                else -> ChosenDeparture(s, s.options[sel], onChange = { showList = true })
+                else -> ChosenDeparture(s, s.options[sel], onChange = { showList = true }, approach = approach)
             }
             Spacer(Modifier.height(4.dp))
             // Le suivi n'existe qu'une fois un départ choisi (ou à bord) : avant, on propose juste d'annuler.
@@ -449,7 +454,12 @@ private fun TimeLabel(label: String, time: String) {
 
 /** Départ choisi : compte à rebours, phrase, lignes ; le détail est replié. */
 @Composable
-private fun ChosenDeparture(s: fr.tony.tammaison.session.SessionUi, v: fr.tony.tammaison.routing.JourneyView, onChange: () -> Unit) {
+private fun ChosenDeparture(
+    s: fr.tony.tammaison.session.SessionUi,
+    v: fr.tony.tammaison.routing.JourneyView,
+    onChange: () -> Unit,
+    approach: @Composable (fr.tony.tammaison.routing.JourneyView) -> Unit = {},
+) {
     var showDetail by remember { mutableStateOf(true) }
     if (s.options.size > 1) BackHandler(onBack = onChange)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -463,6 +473,7 @@ private fun ChosenDeparture(s: fr.tony.tammaison.session.SessionUi, v: fr.tony.t
         }
     }
     s.warning?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    approach(v)
     v.walkTo?.let { target ->
         val context = LocalContext.current
         val lat = target.lat ?: s.request.destLat

@@ -24,10 +24,10 @@ object OnBoard {
     const val NEAR_VEHICLE_M = 150.0
     const val NEAR_STOP_M = 120.0
 
-    private class TripTimes(val stops: IntArray, val times: IntArray, val realtime: Boolean)
+    internal class TripTimes(val stops: IntArray, val times: IntArray, val realtime: Boolean)
 
     /** Horaires à jour de la course (temps réel appliqué), pour l'occurrence la plus proche de [nearSec]. */
-    private fun tripTimes(tt: Timetable, trip: Int, nearSec: Int): TripTimes? {
+    internal fun tripTimes(tt: Timetable, trip: Int, nearSec: Int): TripTimes? {
         val p = tt.data.tripPattern[trip]
         val stops = tt.patternStops(p)
         val len = stops.size
@@ -43,9 +43,19 @@ object OnBoard {
         return board to alight
     }
 
-    /** Véhicule de la course [trip] dans le flux temps réel, s'il y est. */
-    fun vehicleFor(tt: Timetable, vehicles: VehicleSnapshot?, trip: Int): VehicleRt? =
-        vehicles?.byTrip?.entries?.firstOrNull { tt.data.findTrip(it.key) == trip }?.value
+    /**
+     * Véhicule de la course [trip] dans le flux temps réel, s'il y est : par son trip_id, sinon par le
+     * numéro de véhicule que [rt] (TripUpdate) associe à la course.
+     */
+    fun vehicleFor(
+        tt: Timetable, vehicles: VehicleSnapshot?, trip: Int,
+        rt: fr.tony.tammaison.data.realtime.RealtimeSnapshot? = null,
+    ): VehicleRt? {
+        if (vehicles == null) return null
+        vehicles.byTrip.entries.firstOrNull { tt.data.findTrip(it.key) == trip }?.let { return it.value }
+        val vehicleId = rt?.trips?.entries?.firstOrNull { tt.data.findTrip(it.key) == trip }?.value?.vehicleId ?: return null
+        return vehicles.byVehicle[vehicleId]
+    }
 
     fun status(tt: Timetable, ride: RideLeg, nowSec: Int): OnBoardStatus {
         val t = tripTimes(tt, ride.trip, ride.startSec)
