@@ -7,9 +7,13 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import fr.tony.tammaison.AppGraph
+import fr.tony.tammaison.data.realtime.AlertMatch
+import fr.tony.tammaison.data.realtime.Disruption
 import fr.tony.tammaison.geo.Walking
 import fr.tony.tammaison.graph
+import fr.tony.tammaison.routing.BoardLine
 import fr.tony.tammaison.routing.JourneyText
+import fr.tony.tammaison.routing.StopBoard
 import fr.tony.tammaison.session.DepartureAlarm
 import fr.tony.tammaison.session.SessionRequest
 import fr.tony.tammaison.session.SessionState
@@ -125,6 +129,73 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             getApplication(), if (now) "Pars maintenant" else "Pars dans 3 min",
             "Exemple d'alerte : Tram 2 vers Jacou à Comédie.", now,
         )
+    }
+
+    // --------------------------------------------------------------------------------------------
+    // Arrêts : prochains passages, arrêts proches et favoris
+    // --------------------------------------------------------------------------------------------
+
+    /** Arrêt affiché par l'écran Arrêt (nom GTFS). */
+    val currentStop = MutableStateFlow<String?>(null)
+    val stopBoard = MutableStateFlow<StopBoardUi?>(null)
+    val homeStops = MutableStateFlow<List<StopBoardUi>>(emptyList())
+
+    fun openStop(name: String) {
+        if (currentStop.value != name) stopBoard.value = null
+        currentStop.value = name
+    }
+
+    /** Recalcule le tableau des départs de [name] (temps réel compris). */
+    suspend fun loadBoard(name: String) {
+        runCatching { board(name, perLine = 3) }.getOrNull()?.let { if (currentStop.value == name) stopBoard.value = it }
+    }
+
+    /** Accueil : arrêts favoris puis jusqu'à 3 arrêts à moins de 500 m (prochain passage par ligne). */
+    suspend fun loadHomeStops() {
+        val fav = settings.value?.favoriteStops.orEmpty()
+        val loc = _here.value
+        val list = runCatching {
+            val data = g.gtfs.get()
+            val near = loc?.let { StopBoard.nearby(data, it.latitude, it.longitude) }.orEmpty()
+                .map { it.name }.filter { it !in fav }
+            (fav + near).mapNotNull { name ->
+                board(name, perLine = 1)?.copy(
+                    favorite = name in fav,
+                    distM = loc?.let { l -> stopDistance(data, name, l.latitude, l.longitude) },
+                )
+            }
+        }.getOrNull() ?: return
+        homeStops.value = list
+    }
+
+    private fun stopDistance(data: fr.tony.tammaison.data.gtfs.GtfsData, name: String, lat: Double, lon: Double): Double? =
+        StopBoard.stopsNamed(data, name).minOfOrNull { Walking.distanceM(lat, lon, data.stopLat[it], data.stopLon[it]) }
+
+    private suspend fun board(name: String, perLine: Int): StopBoardUi? {
+        val now = nowEpoch()
+        val tt = g.planner(now).tt
+        val stops = StopBoard.stopsNamed(tt.data, name)
+        if (stops.isEmpty()) return null
+        val nowSec = (now - tt.midnightEpoch).toInt()
+        val lines = StopBoard.departures(tt, stops, nowSec, perLine)
+        val lineNames = lines.map { it.line }.toSet()
+        val disruptions = AlertMatch.disruptions(tt.data, runCatching { g.realtime.alerts() }.getOrNull(), now)
+            .filter { d -> d.lines.any { it in lineNames } }
+        return StopBoardUi(
+            name = name,
+            lat = stops.map { tt.data.stopLat[it] }.average(),
+            lon = stops.map { tt.data.stopLon[it] }.average(),
+            nowSec = nowSec,
+            lines = lines,
+            realtimeAt = tt.realtimeFetchedAt,
+            disruptions = disruptions,
+        )
+    }
+
+    fun toggleFavoriteStop(name: String) = viewModelScope.launch {
+        val cur = settings.value?.favoriteStops.orEmpty()
+        g.settings.setFavoriteStops(if (name in cur) cur - name else cur + name)
+        loadHomeStops()
     }
 
     fun startHome(departAtEpoch: Long? = null, arriveByEpoch: Long? = null) {
@@ -265,3 +336,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         fun epochToLocal(epoch: Long) = Instant.ofEpochSecond(epoch).atZone(AppGraph.ZONE)
     }
 }
+
+/** Ce qu'affichent l'écran Arrêt et les cartes d'arrêts de l'accueil. */
+data class StopBoardUi(
+    val name: String,
+    val lat: Double,
+    val lon: Double,
+    /** Secondes depuis le minuit du jour de service, au moment du calcul. */
+    val nowSec: Int,
+    val lines: List<BoardLine>,
+    val realtimeAt: Long?,
+    val favorite: Boolean = false,
+    val distM: Double? = null,
+    val disruptions: List<Disruption> = emptyList(),
+)

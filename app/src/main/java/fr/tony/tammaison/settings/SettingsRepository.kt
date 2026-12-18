@@ -63,6 +63,8 @@ data class AppSettings(
     val scheduled: ScheduledTrip?,
     val favorites: List<Favorite> = emptyList(),
     val alerts: AlertPrefs = AlertPrefs(),
+    /** Arrêts favoris (noms GTFS), affichés sur l'accueil avec leurs prochains passages. */
+    val favoriteStops: List<String> = emptyList(),
 )
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
@@ -85,6 +87,7 @@ class SettingsRepository(private val context: Context) {
         val schedOLon = doublePreferencesKey("sched_olon")
         val schedDepart = longPreferencesKey("sched_depart")
         val favorites = stringPreferencesKey("favorites")
+        val favoriteStops = stringPreferencesKey("favorite_stops")
         val alertSound = stringPreferencesKey("alert_sound")
         val alertWake = booleanPreferencesKey("alert_wake")
         val alertBefore = booleanPreferencesKey("alert_before")
@@ -116,6 +119,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun setAlerts(a: AlertPrefs) = context.dataStore.edit {
         it[K.alertBefore] = a.before; it[K.alertSound] = a.beforeSound.name; it[K.alertWake] = a.beforeWake
         it[K.alertNow] = a.atDeparture; it[K.alertNowSound] = a.nowSound.name; it[K.alertNowWake] = a.nowWake
+    }
+
+    suspend fun setFavoriteStops(names: List<String>) = context.dataStore.edit {
+        it[K.favoriteStops] = JSONArray(names).toString()
     }
 
     suspend fun setScheduled(trip: ScheduledTrip?) = context.dataStore.edit {
@@ -163,6 +170,9 @@ class SettingsRepository(private val context: Context) {
             nowSound = sound(this[K.alertNowSound] ?: this[K.alertSound]),
             nowWake = this[K.alertNowWake] ?: this[K.alertWake] ?: true,
         )
-        return AppSettings(home, this[K.margin] ?: 1, this[K.walk] ?: 4.8, sched, favorites, alerts)
+        val favoriteStops = this[K.favoriteStops]?.let { json ->
+            runCatching { JSONArray(json).let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrNull()
+        } ?: emptyList()
+        return AppSettings(home, this[K.margin] ?: 1, this[K.walk] ?: 4.8, sched, favorites, alerts, favoriteStops)
     }
 }

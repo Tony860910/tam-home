@@ -8,6 +8,8 @@ import androidx.core.app.ServiceCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import fr.tony.tammaison.AppGraph
+import fr.tony.tammaison.data.realtime.AlertMatch
+import fr.tony.tammaison.data.realtime.Disruption
 import fr.tony.tammaison.geo.Walking
 import fr.tony.tammaison.graph
 import android.util.Log
@@ -59,6 +61,9 @@ class TripSessionService : LifecycleService() {
     private var prepareAlerted: Int? = null
     /** Alerte à faire vibrer au prochain affichage (montée, correspondance, départ raté…). */
     private var pendingAlert: Alert? = null
+    /** Perturbations TaM actives (rafraîchies à chaque calcul) et celles déjà notifiées pendant ce suivi. */
+    private var dataDisruptions: List<Disruption> = emptyList()
+    private val notifiedDisruptions = HashSet<String>()
 
     // --- Mode des données (rempli à chaque itération là où le Timetable est en portée) -------------
     /** Plan sans temps réel du tout (théorique seul). */
@@ -115,7 +120,7 @@ class TripSessionService : LifecycleService() {
         SessionState.select(null)
         confirmedTrip = null
         onBoard = null; boardHits = 0; lastChosen = null; finalWalk = false; prepareAlerted = null; pendingAlert = null
-        choiceAsked = false
+        choiceAsked = false; notifiedDisruptions.clear()
         startPos = null; enRoute = false; hurryAlerted = null
         dataTheoretical = false; dataLastRealtimeAt = null; announcedFetchAt = null
         currentReq = request
@@ -177,6 +182,7 @@ class TripSessionService : LifecycleService() {
                 dataTheoretical = tt.realtimeFetchedAt == null
                 dataLastRealtimeAt = g.realtime.lastFetchAt.value
                 dataOffline = !g.network.online.value
+                dataDisruptions = AlertMatch.disruptions(tt.data, runCatching { g.realtime.alerts() }.getOrNull(), now)
                 announceRealtimeResumed(g)
                 val (oLat, oLon) = origin
                 var warning: String? = null
@@ -476,10 +482,17 @@ class TripSessionService : LifecycleService() {
         }
         val marked = if (dataTheoretical && view.badges.isNotEmpty()) "$text · horaires théoriques" else text
         Notifier.updateSession(this, title, marked, alert != null, alert?.now == true)
+        val lines = view.badges.mapNotNull { it.line }.toSet()
+        val disruptions = dataDisruptions.filter { d -> d.lines.any { it in lines } }
+        // Une seule notification par perturbation, et seulement pour le départ choisi.
+        if (selected != null) disruptions.filter { notifiedDisruptions.add(it.id) }.forEach { d ->
+            Notifier.alert(this, "Perturbation ligne${if (d.lines.size > 1) "s" else ""} ${d.lines.joinToString(", ")}", d.title)
+        }
         SessionState.set(
             SessionUi(
                 req, options = views, selected = selected, warning = warning,
                 theoretical = dataTheoretical, lastRealtimeAt = dataLastRealtimeAt, offline = dataOffline,
+                disruptions = disruptions,
             ),
         )
     }

@@ -72,6 +72,8 @@ data class SessionUi(
     val lastRealtimeAt: Long? = null,
     /** Téléphone hors ligne (connectivité système). */
     val offline: Boolean = false,
+    /** Perturbations TaM sur les lignes du départ affiché. */
+    val disruptions: List<fr.tony.tammaison.data.realtime.Disruption> = emptyList(),
 )
 
 object SessionState {
